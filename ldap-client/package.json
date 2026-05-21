@@ -1,0 +1,30 @@
+{
+  "name": "@naze/ldap-client",
+  "version": "1.0.1",
+  "description": "Zero-dependency native LDAP client using only node:net — bind (auth) and search",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "ldap",
+    "ldapjs",
+    "native",
+    "zero-dependency",
+    "bind",
+    "search"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "registry": "http://192.168.110.4:4873/"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.0",
+    "typescript": "^6.0.3"
+  }
+}
