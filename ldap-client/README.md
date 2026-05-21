@@ -88,6 +88,14 @@ console.log(result.entries);
 client.unbind();
 ```
 
+## Test
+
+```bash
+npm test
+```
+
+Requires an LDAP server. Edit [src/index.test.ts](src/index.test.ts) to point to your server.
+
 ## License
 
 MIT

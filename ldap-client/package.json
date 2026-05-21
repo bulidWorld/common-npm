@@ -1,6 +1,6 @@
 {
   "name": "@naze/ldap-client",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Zero-dependency native LDAP client using only node:net — bind (auth) and search",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -9,7 +9,13 @@
   ],
   "scripts": {
     "build": "tsc",
+    "test": "jest",
     "prepublishOnly": "npm run build"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "testMatch": ["**/*.test.ts"]
   },
   "keywords": [
     "ldap",

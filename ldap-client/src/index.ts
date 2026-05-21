@@ -163,10 +163,11 @@ function parseSearchEntry(buf: Buffer, offset: number, opEnd: number, messageId:
       const type = readOctetString(buf, offset); offset = type.offset;
       if (offset < attrEnd && buf[offset] === 0x31) {
         offset++;
-        const setLen = readLength(buf, offset); offset = setLen.offset;
-        const value = readOctetString(buf, offset); offset = value.offset;
+        offset = readLength(buf, offset).offset;
+        const value = readOctetString(buf, offset);
         if (value.val) attributes[type.val] = value.val;
       }
+      offset = attrEnd; // always advance to end of this PartialAttribute
     }
     return { msg: { messageId, entries: [{ dn: dn.val, attributes }] }, nextOffset: opEnd };
   }
@@ -241,22 +242,21 @@ function parseUrl(url: string): { host: string; port: number } {
 export function createLdapClient(ldapUrl: string, timeout = 5000): LdapClient {
   const { host, port } = parseUrl(ldapUrl);
   let socket: net.Socket = new net.Socket();
-  let connected = false;
 
   function connect(): Promise<void> {
+    // Always create a fresh connection — cached dead sockets cause hanging promises.
+    socket.removeAllListeners();
+    socket.destroy();
+    socket = new net.Socket();
     return new Promise((resolve, reject) => {
-      if (connected) return resolve();
-      socket = new net.Socket();
       socket.setTimeout(timeout);
       socket.once('error', (err: Error) => reject(err));
       socket.once('timeout', () => {
-        socket.destroy();
-        reject(new Error('LDAP connection timeout'));
+        const err = new Error('LDAP connection timeout');
+        socket.destroy(err);
+        reject(err);
       });
-      socket.connect(port, host, () => {
-        connected = true;
-        resolve();
-      });
+      socket.connect(port, host, () => resolve());
     });
   }
 
@@ -275,8 +275,7 @@ export function createLdapClient(ldapUrl: string, timeout = 5000): LdapClient {
             buf = buf.slice(consumed);
             for (const r of results) allResults.push(r);
             if (!expectMultiple || results.some(r => r.resultCode !== undefined)) {
-              socket.removeListener('data', onData);
-              socket.removeListener('error', onErr);
+              cleanup();
               resolve(allResults);
               return;
             }
@@ -285,12 +284,24 @@ export function createLdapClient(ldapUrl: string, timeout = 5000): LdapClient {
       };
 
       const onErr = (err: Error) => {
-        socket.removeListener('data', onData);
+        cleanup();
         reject(err);
+      };
+
+      const onClose = () => {
+        cleanup();
+        reject(new Error('LDAP connection closed'));
+      };
+
+      const cleanup = () => {
+        socket.removeListener('data', onData);
+        socket.removeListener('error', onErr);
+        socket.removeListener('close', onClose);
       };
 
       socket.on('data', onData);
       socket.once('error', onErr);
+      socket.once('close', onClose);
       socket.write(request);
     });
   }
@@ -315,7 +326,6 @@ export function createLdapClient(ldapUrl: string, timeout = 5000): LdapClient {
         if (resp && resp.resultCode === 0) return { success: true };
         return { success: false, error: resp?.errorMessage || `Bind failed with code ${resp?.resultCode}` };
       } catch (err) {
-        connected = false;
         return { success: false, error: err instanceof Error ? err.message : String(err) };
       }
     },
@@ -366,13 +376,11 @@ export function createLdapClient(ldapUrl: string, timeout = 5000): LdapClient {
         }
         return { success: true, entries };
       } catch (err) {
-        connected = false;
         return { success: false, entries: [], error: err instanceof Error ? err.message : String(err) };
       }
     },
 
     unbind(): void {
-      connected = false;
       socket.destroy();
     },
   };
